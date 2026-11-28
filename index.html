@@ -1817,7 +1817,7 @@ function renderTicket(){
   var w=el('tk-list');
   if(!L.length){w.innerHTML='<div class="empty">Nessun ticket'+(f==='aperti'?' aperto.':'.')+'</div>';return}
   w.innerHTML=L.map(function(t){
-    var dt=t.data_intervento?new Date(t.data_intervento).toLocaleDateString('it-IT'):'';
+    var dt=t.data_intervento?new Date(t.data_intervento).toLocaleDateString('it-IT')+(t.ora_intervento?' ore '+t.ora_intervento:''):'';
     var aperto=new Date(t.created_at).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
     var mappa=t.indirizzo?'<a class="tklink" target="_blank" rel="noopener" href="https://maps.google.com/?q='+encodeURIComponent(t.indirizzo)+'">📍 '+esc(t.indirizzo)+'</a>':'';
     var tel=t.telefono?'<a class="tklink" href="tel:'+esc(String(t.telefono).replace(/[^\d+]/g,''))+'">📞 '+esc(t.telefono)+'</a>':'';
