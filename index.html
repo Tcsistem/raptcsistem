@@ -68,6 +68,16 @@ body{font-family:var(--font);background:var(--bg);color:var(--text);font-size:16
 .nav-badge{background:var(--surface2);border-radius:10px;padding:1px 7px;font-size:11px;font-weight:500;color:var(--text2)}
 .main{max-width:1000px;margin:0 auto;padding:20px 16px}
 .section{display:none}.section.active{display:block}
+.nav-badge.tk{background:var(--red);color:#fff}
+.tkf{padding:6px 12px!important;font-size:13px!important}.tkf.on{background:var(--text);color:#fff;border-color:var(--text)}
+.tkc{border-left:4px solid var(--border2)}.tkc.Urgente{border-left-color:#c0392b}.tkc.Alta{border-left-color:#e67e22}
+.tkc h3{font-size:16px;margin:0 0 4px}.tkc .m{font-size:13px;color:var(--text2);margin:2px 0}
+.tkc .d{font-size:14px;margin:8px 0;white-space:pre-wrap}
+.tkchip{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;background:var(--surface2);color:var(--text2);margin-left:6px;vertical-align:middle}
+.tkchip.Urgente{background:#fae8e8;color:#c0392b}.tkchip.Alta{background:#fdf3dc;color:#a05a00}.tkchip.Nuovo{background:var(--red-bg);color:var(--red)}
+.tkchip.Chiuso{background:var(--green-bg);color:var(--green)}
+.tklink{display:inline-block;margin:6px 10px 0 0;font-size:14px;color:var(--blue);text-decoration:none}
+.tk-banner{background:var(--red-bg);color:var(--red);border:1px solid #e8b8b8;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:14px}
 .card{background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);padding:20px;margin-bottom:14px;overflow:visible}
 .card-head{font-size:12px;font-weight:500;text-transform:uppercase;letter-spacing:.07em;
   color:var(--text2);margin-bottom:16px;padding-bottom:11px;border-bottom:1px solid var(--border);
@@ -341,6 +351,7 @@ textarea{resize:vertical;min-height:80px;line-height:1.5}
 
 <nav class="nav">
   <button class="nav-tab active" onclick="showTab('nuovo')">Nuovo</button>
+  <button class="nav-tab" onclick="showTab('ticket')">Ticket <span class="nav-badge tk" id="tk-cnt" style="display:none">0</span></button>
   <button class="nav-tab" onclick="showTab('lista')">Bozze/Inviati <span class="nav-badge" id="cnt">0</span></button>
 
   <button class="nav-tab" onclick="showTab('anteprima')">Archivio</button>
@@ -354,6 +365,7 @@ textarea{resize:vertical;min-height:80px;line-height:1.5}
 
 <!-- NUOVO -->
 <div id="tab-nuovo" class="section active">
+  <div id="tk-banner" class="tk-banner" style="display:none"></div>
   <div class="card">
     <div class="card-head">Dati generali</div>
     <div class="grid">
@@ -480,6 +492,32 @@ textarea{resize:vertical;min-height:80px;line-height:1.5}
 </div>
 
 <!-- BOZZE -->
+<div id="tab-ticket" class="section">
+  <div class="card" id="tk-pin-card" style="display:none">
+    <div class="card-head">Richieste di assistenza</div>
+    <p style="font-size:14px;color:var(--text2);margin-bottom:12px">Inserisci il PIN dei tecnici che ti ha dato l'ufficio. Va inserito una sola volta su questo telefono.</p>
+    <div class="grid"><div class="fg"><label>PIN tecnici</label><input type="password" id="tk-pin" inputmode="numeric" autocomplete="off"></div></div>
+    <div class="actions" style="margin-top:10px"><button class="btn btn-primary" onclick="tkSalvaPin()">Conferma</button></div>
+  </div>
+  <div id="tk-body" style="display:none">
+    <div class="card" style="padding:14px 16px">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <span style="font-size:13px;color:var(--text2)">Io sono:</span>
+        <select id="tk-io" onchange="tkSalvaIo(this.value)" style="flex:1;min-width:150px;padding:9px;border:1px solid var(--border2);border-radius:8px;font-size:15px;background:var(--surface)"></select>
+        <button class="btn" style="padding:8px 12px;font-size:13px" onclick="tkCarica(true)">↻ Aggiorna</button>
+        <button class="btn btn-blue" style="padding:8px 12px;font-size:13px" id="tk-notif" onclick="tkAttivaNotifiche()">🔔 Attiva notifiche</button>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap" id="tk-filtri">
+        <button class="btn tkf on" data-f="aperti" onclick="tkFiltro('aperti')">Aperti</button>
+        <button class="btn tkf" data-f="miei" onclick="tkFiltro('miei')">Miei</button>
+        <button class="btn tkf" data-f="liberi" onclick="tkFiltro('liberi')">Da assegnare</button>
+        <button class="btn tkf" data-f="chiusi" onclick="tkFiltro('chiusi')">Chiusi (7 gg)</button>
+      </div>
+    </div>
+    <div id="tk-list"></div>
+  </div>
+</div>
+
 <div id="tab-lista" class="section">
   <div id="lista-wrap"></div>
 </div>
@@ -774,6 +812,7 @@ const K_DAT='rap_dat_v5', K_MATS='rap_mats_v2';
   await caricaConfig();
   await autoNum();
   testConn();
+  tkAvvio();
   // Pulizia automatica silenziosa: rimuove i rapportini inviati da oltre 30 giorni
   try{ pulisciSincronizzati(true); }catch(e){}
 })();
@@ -809,11 +848,12 @@ function popolaSelectOperai() {
 function showTab(t){
   document.querySelectorAll('.nav-tab').forEach(function(b){b.classList.remove('active')});
   document.querySelectorAll('.section').forEach(function(s){s.classList.remove('active')});
-  var tabs=['nuovo','lista','anteprima','sync','info'];
+  var tabs=['nuovo','ticket','lista','anteprima','sync','info'];
   var idx=tabs.indexOf(t);
   if(idx>=0) document.querySelectorAll('.nav-tab')[idx].classList.add('active');
   var tab=el('tab-'+t);if(tab)tab.classList.add('active');
   if(t==='lista')renderLista();
+  if(t==='ticket')tkCarica(true);
   if(t==='sync')renderSync();
   if(t==='info'){caricaConfig();aggiornaInfoUrl();}
 }
@@ -1139,13 +1179,14 @@ function getForm(){
     descrizione:v('f-desc'),note:v('f-note'),
     materiali:materiali.slice(),operai:operai.slice(),totLav:totLav,totStr:totStr,totSab:totSab,totFest:totFest,totViag:totViag,
     azienda:cfg.azienda,piva:cfg.piva,tel:cfg.tel,email:cfg.email,
-    driveFileId:driveFileId,syncedNas:false,createdAt:new Date().toISOString()};
+    driveFileId:driveFileId,syncedNas:false,createdAt:new Date().toISOString(),
+    ticketId:tkCollegato?tkCollegato.id:'',ticketNum:tkCollegato?tkCollegato.numero:''};
 }
 function resetForm(){
   editId=null;
   ['f-num','f-cliente','f-commessa','f-indirizzo','f-tecnico','f-desc','f-note'].forEach(function(id){var e=el(id);if(e)e.value=''});
   el('f-tipo').value='';el('f-stato').value='0';el('f-data').value='';
-  materiali=[];operai=[];responsabileCorrente='';firmaCorrente={tecnico:null,cliente:null};
+  materiali=[];operai=[];responsabileCorrente='';firmaCorrente={tecnico:null,cliente:null};tkCollegato=null;tkBanner();
   renderMat();renderOp();setToday();autoNum();window.scrollTo(0,0);
 }
 function validaBase(){
@@ -1245,6 +1286,7 @@ function caricaRap(id){
   operai=(r.operai||[]).map(function(o){return Object.assign({},o)});
   responsabileCorrente=nomeUp(r.tecnico);
   firmaCorrente=r.firme?{tecnico:r.firme.tecnico||null,cliente:r.firme.cliente||null}:{tecnico:null,cliente:null};
+  tkCollegato=r.ticketId?{id:r.ticketId,numero:r.ticketNum}:null;tkBanner();
   renderMat();renderOp();showTab('nuovo');window.scrollTo(0,0);
 }
 
@@ -1420,6 +1462,7 @@ async function eseguiInvio(r,firmato){
   if(res){
     r.syncedNas=true;r.syncedAt=new Date().toISOString();r.verificato=true;delete r.firme;
     if(res!==true)r.driveFileId=res;
+    if(r.ticketId)tkCollegaRapportino(r,firmato);
     upsert(r);saveDB();updateCnt();
     if(editId===r.id){resetForm();showTab('nuovo');window.scrollTo(0,0)}
     renderLista();renderSync();
@@ -1724,6 +1767,133 @@ function esportaCsv(r){
   a.download=(r.numero||'rapportino')+'.csv';document.body.appendChild(a);a.click();document.body.removeChild(a);
 }
 
+
+// ═══ TICKET DI ASSISTENZA (dal gestionale TC Sistem) ═════════════
+var tkCollegato=null, tkDati=[], tkFiltroAtt='aperti', K_TKPIN='rap_tk_pin', K_TKIO='rap_tk_io', K_TKVISTI='rap_tk_visti';
+var PUSH_URL=SB_URL+'/functions/v1/rap-push';
+function tkPin(){try{return localStorage.getItem(K_TKPIN)||''}catch(e){return ''}}
+function tkIo(){try{return localStorage.getItem(K_TKIO)||''}catch(e){return ''}}
+function tkSalvaIo(v){try{localStorage.setItem(K_TKIO,v)}catch(e){}renderTicket()}
+function tkVisti(){try{return JSON.parse(localStorage.getItem(K_TKVISTI)||'[]')}catch(e){return []}}
+async function tkSalvaPin(){
+  var p=v('tk-pin'); if(!p){showAlert('Scrivi il PIN.','err');return}
+  try{await sbRaw('/rest/v1/rpc/rap_ticket_lista',{method:'POST',body:{pin:p}})}
+  catch(e){showAlert(/PIN/.test(e.message)?'PIN non valido.':'Impossibile verificare il PIN ora: controlla la connessione.','err');return}
+  try{localStorage.setItem(K_TKPIN,p)}catch(e){}
+  el('tk-pin').value=''; tkCarica(true);
+}
+async function tkCarica(mostra){
+  var pin=tkPin();
+  if(mostra){el('tk-pin-card').style.display=pin?'none':'block';el('tk-body').style.display=pin?'block':'none';}
+  if(!pin)return;
+  try{
+    tkDati=await sbRaw('/rest/v1/rpc/rap_ticket_lista',{method:'POST',body:{pin:pin}})||[];
+  }catch(e){
+    if(/PIN/.test(e.message)){try{localStorage.removeItem(K_TKPIN)}catch(x){} if(mostra)tkCarica(true);}
+    return;
+  }
+  // nuovi ticket mai visti su questo telefono: notifica (app aperta) e contatore
+  var visti=tkVisti(), nuovi=tkDati.filter(function(t){return t.stato!=='Chiuso'&&visti.indexOf(t.id)<0});
+  var primoAvvio=!localStorage.getItem(K_TKVISTI);
+  if(nuovi.length&&!primoAvvio&&!mostra&&window.Notification&&Notification.permission==='granted'){
+    nuovi.forEach(function(t){try{new Notification('Nuovo ticket '+t.numero,{body:[t.cliente,t.oggetto].filter(Boolean).join(' – '),tag:'ticket-'+t.id})}catch(e){}});
+  }
+  if(el('tab-ticket').classList.contains('active')||primoAvvio){
+    try{localStorage.setItem(K_TKVISTI,JSON.stringify(tkDati.map(function(t){return t.id})))}catch(e){}
+    nuovi=[];
+  }
+  var b=el('tk-cnt'), daFare=tkDati.filter(function(t){return t.stato!=='Chiuso'&&(!t.tecnico||nomeUp(t.tecnico)===nomeUp(tkIo()))}).length;
+  b.textContent=nuovi.length?('+'+nuovi.length):daFare; b.style.display=(nuovi.length||daFare)?'inline-block':'none';
+  b.style.background=nuovi.length?'':'var(--surface2)';b.style.color=nuovi.length?'':'var(--text2)';
+  renderTicket();
+}
+function tkFiltro(f){tkFiltroAtt=f;document.querySelectorAll('.tkf').forEach(function(b){b.classList.toggle('on',b.dataset.f===f)});renderTicket()}
+function renderTicket(){
+  var sel=el('tk-io'); if(!sel)return;
+  var io=tkIo(), nomi=(operaiPred||[]).slice(); if(io&&nomi.indexOf(io)<0)nomi.unshift(io);
+  sel.innerHTML='<option value="">— scegli il tuo nome —</option>'+nomi.map(function(n){return '<option'+(n===io?' selected':'')+'>'+esc(n)+'</option>'}).join('');
+  var f=tkFiltroAtt, L=tkDati.filter(function(t){
+    if(f==='chiusi')return t.stato==='Chiuso';
+    if(t.stato==='Chiuso')return false;
+    if(f==='miei')return io&&nomeUp(t.tecnico)===nomeUp(io);
+    if(f==='liberi')return !t.tecnico;
+    return true;});
+  var w=el('tk-list');
+  if(!L.length){w.innerHTML='<div class="empty">Nessun ticket'+(f==='aperti'?' aperto.':'.')+'</div>';return}
+  w.innerHTML=L.map(function(t){
+    var dt=t.data_intervento?new Date(t.data_intervento).toLocaleDateString('it-IT'):'';
+    var aperto=new Date(t.created_at).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+    var mappa=t.indirizzo?'<a class="tklink" target="_blank" rel="noopener" href="https://maps.google.com/?q='+encodeURIComponent(t.indirizzo)+'">📍 '+esc(t.indirizzo)+'</a>':'';
+    var tel=t.telefono?'<a class="tklink" href="tel:'+esc(String(t.telefono).replace(/[^\d+]/g,''))+'">📞 '+esc(t.telefono)+'</a>':'';
+    var azioni=t.stato==='Chiuso'?'':
+      (io&&nomeUp(t.tecnico)===nomeUp(io)?'':'<button class="btn" style="padding:9px 14px;font-size:14px" onclick="tkPrendi(\''+t.id+'\')">✋ Prendo io</button>')+
+      '<button class="btn btn-primary" style="padding:9px 14px;font-size:14px" onclick="tkRapportino(\''+t.id+'\')">📝 Fai rapportino</button>';
+    return '<div class="card tkc '+esc(t.priorita)+'">'+
+      '<h3>'+esc(t.numero)+' · '+esc(t.cliente||'Cliente da definire')+'<span class="tkchip '+esc(t.stato)+'">'+esc(t.stato)+'</span>'+(t.priorita!=='Normale'?'<span class="tkchip '+esc(t.priorita)+'">'+esc(t.priorita)+'</span>':'')+'</h3>'+
+      '<div class="m"><b>'+esc(t.oggetto)+'</b></div>'+
+      '<div class="m">Aperto '+aperto+(t.tecnico?' · Tecnico: <b>'+esc(t.tecnico)+'</b>':' · <b style="color:var(--red)">da assegnare</b>')+(dt?' · Intervento: <b>'+dt+'</b>':'')+(t.rapportino?' · Rapp. '+esc(t.rapportino):'')+'</div>'+
+      (t.descrizione?'<div class="d">'+esc(t.descrizione)+'</div>':'')+
+      (t.richiedente?'<div class="m">Referente: '+esc(t.richiedente)+'</div>':'')+mappa+tel+
+      (azioni?'<div class="actions" style="margin-top:12px">'+azioni+'</div>':'')+'</div>';
+  }).join('');
+}
+function tkChiediIo(){
+  var io=tkIo(); if(io)return io;
+  showAlert('Scegli prima il tuo nome in alto ("Io sono").','err'); el('tk-io').focus(); return '';
+}
+async function tkPrendi(id){
+  var io=tkChiediIo(); if(!io)return;
+  try{await sbRaw('/rest/v1/rpc/rap_ticket_prendi',{method:'POST',body:{pin:tkPin(),ticket:id,tecnico:io}});showToastCenter('Ticket preso in carico','✋');}
+  catch(e){showAlert('Non riesco a prendere il ticket: '+e.message,'err');}
+  tkCarica(false);
+}
+function tkRapportino(id){
+  var t=tkDati.find(function(x){return x.id===id}); if(!t)return;
+  var io=tkIo();
+  resetForm();
+  tkCollegato={id:t.id,numero:t.numero};
+  el('f-cliente').value=t.cliente||'';
+  el('f-indirizzo').value=t.indirizzo||'';
+  el('f-desc').value='Ticket '+t.numero+(t.oggetto?' – '+t.oggetto:'')+(t.descrizione?'\n'+t.descrizione:'');
+  var tec=io||t.tecnico; if(tec)selTecOverlay(tec);
+  if(io&&nomeUp(t.tecnico)!==nomeUp(io))tkPrendi(id);
+  tkBanner(); showTab('nuovo'); window.scrollTo(0,0);
+}
+function tkBanner(){
+  var b=el('tk-banner'); if(!b)return;
+  b.style.display=tkCollegato?'block':'none';
+  if(tkCollegato)b.innerHTML='🛠 Rapportino per il ticket <b>'+esc(tkCollegato.numero)+'</b>. Quando lo invii firmato il ticket si chiude da solo. <a href="#" onclick="tkCollegato=null;tkBanner();return false" style="color:inherit">Scollega</a>';
+}
+async function tkCollegaRapportino(r,firmato){
+  var pin=tkPin(); if(!pin)return;
+  try{await sbRaw('/rest/v1/rpc/rap_ticket_rapportino',{method:'POST',body:{pin:pin,ticket:r.ticketId,numero:String(r.numero),tecnico:r.tecnico||'',chiudi:!!firmato}})}catch(e){}
+  tkCarica(false);
+}
+// notifiche push (anche con l'app chiusa)
+function b64ToU8(s){var p='='.repeat((4-s.length%4)%4),b=(s+p).replace(/-/g,'+').replace(/_/g,'/'),r=atob(b),a=new Uint8Array(r.length);for(var i=0;i<r.length;i++)a[i]=r.charCodeAt(i);return a}
+async function tkAttivaNotifiche(){
+  var io=tkChiediIo(); if(!io)return;
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!window.Notification){
+    showAlert('Questo telefono non supporta le notifiche dal browser. Su iPhone aggiungi prima l\'app alla schermata Home (Condividi → Aggiungi a Home) e aprila da lì.','err');return}
+  try{
+    var perm=await Notification.requestPermission();
+    if(perm!=='granted'){showAlert('Notifiche non consentite: abilitale nelle impostazioni del browser.','err');return}
+    var reg=await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+    var k=await (await fetch(PUSH_URL,{method:'POST',headers:{'Content-Type':'application/json','apikey':SB_KEY},body:JSON.stringify({azione:'chiave'})})).json();
+    var sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToU8(k.chiave)});
+    await sbRaw('/rest/v1/rpc/rap_push_registra',{method:'POST',body:{pin:tkPin(),sub:sub.toJSON(),tecnico:io}});
+    try{localStorage.setItem('rap_tk_push','1')}catch(e){}
+    el('tk-notif').textContent='🔔 Notifiche attive'; showToastCenter('Notifiche attivate','🔔');
+  }catch(e){showAlert('Non riesco ad attivare le notifiche: '+e.message,'err')}
+}
+function tkAvvio(){
+  try{if(localStorage.getItem('rap_tk_push')&&window.Notification&&Notification.permission==='granted'){var n=el('tk-notif');if(n)n.textContent='🔔 Notifiche attive';}}catch(e){}
+  tkCarica(false);
+  setInterval(function(){if(!document.hidden)tkCarica(false)},60000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)tkCarica(false)});
+  if(/[?&]tab=ticket/.test(location.search))showTab('ticket');
+}
 </script>
 
 <!-- TOAST CENTRATO MOBILE -->
