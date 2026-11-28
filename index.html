@@ -1457,7 +1457,7 @@ async function eseguiInvio(r,firmato){
   if(res){
     r.syncedNas=true;r.syncedAt=new Date().toISOString();r.verificato=true;delete r.firme;
     if(res!==true)r.driveFileId=res;
-    if(r.ticketId)tkCollegaRapportino(r,firmato);
+    if(r.ticketId)tkCollegaRapportino(r,firmato||parseInt(r.stato)===100);
     upsert(r);saveDB();updateCnt();
     if(editId===r.id){resetForm();showTab('nuovo');window.scrollTo(0,0)}
     renderLista();renderSync();
@@ -1823,7 +1823,8 @@ function renderTicket(){
     var tel=t.telefono?'<a class="tklink" href="tel:'+esc(String(t.telefono).replace(/[^\d+]/g,''))+'">📞 '+esc(t.telefono)+'</a>':'';
     var azioni=t.stato==='Chiuso'?'':
       (io&&nomeUp(t.tecnico)===nomeUp(io)?'':'<button class="btn" style="padding:9px 14px;font-size:14px" onclick="tkPrendi(\''+t.id+'\')">✋ Prendo io</button>')+
-      '<button class="btn btn-primary" style="padding:9px 14px;font-size:14px" onclick="tkRapportino(\''+t.id+'\')">📝 Fai rapportino</button>';
+      '<button class="btn btn-primary" style="padding:9px 14px;font-size:14px" onclick="tkRapportino(\''+t.id+'\')">📝 Fai rapportino</button>'+
+      (t.rapportino||(io&&nomeUp(t.tecnico)===nomeUp(io))?'<button class="btn" style="padding:9px 14px;font-size:14px;color:var(--green)" onclick="tkChiudi(\''+t.id+'\')">✔ Chiudi ticket</button>':'');
     return '<div class="card tkc '+esc(t.priorita)+'">'+
       '<h3>'+esc(t.numero)+' · '+esc(t.cliente||'Cliente da definire')+'<span class="tkchip '+esc(t.stato)+'">'+esc(t.stato)+'</span>'+(t.priorita!=='Normale'?'<span class="tkchip '+esc(t.priorita)+'">'+esc(t.priorita)+'</span>':'')+'</h3>'+
       '<div class="m"><b>'+esc(t.oggetto)+'</b></div>'+
@@ -1859,11 +1860,20 @@ function tkRapportino(id){
 function tkBanner(){
   var b=el('tk-banner'); if(!b)return;
   b.style.display=tkCollegato?'block':'none';
-  if(tkCollegato)b.innerHTML='🛠 Rapportino per il ticket <b>'+esc(tkCollegato.numero)+'</b>. Quando lo invii firmato il ticket si chiude da solo. <a href="#" onclick="tkCollegato=null;tkBanner();return false" style="color:inherit">Scollega</a>';
+  if(tkCollegato)b.innerHTML='🛠 Rapportino per il ticket <b>'+esc(tkCollegato.numero)+'</b>. Quando lo invii firmato (o al 100%) il ticket si chiude da solo. <a href="#" onclick="tkCollegato=null;tkBanner();return false" style="color:inherit">Scollega</a>';
 }
-async function tkCollegaRapportino(r,firmato){
+async function tkChiudi(id){
+  var io=tkChiediIo(); if(!io)return;
+  var t=tkDati.find(function(x){return x.id===id});
+  if(!confirm('Chiudere il ticket '+(t?t.numero:'')+'? Fallo solo se l\'intervento è concluso.'))return;
+  try{await sbRaw('/rest/v1/rpc/rap_ticket_chiudi',{method:'POST',body:{pin:tkPin(),ticket:id,tecnico:io}});showToastCenter('Ticket chiuso','✔');}
+  catch(e){showAlert('Non riesco a chiudere il ticket: '+e.message,'err');}
+  tkCarica(false);
+}
+async function tkCollegaRapportino(r,chiudi){
   var pin=tkPin(); if(!pin)return;
-  try{await sbRaw('/rest/v1/rpc/rap_ticket_rapportino',{method:'POST',body:{pin:pin,ticket:r.ticketId,numero:String(r.numero),tecnico:r.tecnico||'',chiudi:!!firmato}})}catch(e){}
+  try{await sbRaw('/rest/v1/rpc/rap_ticket_rapportino',{method:'POST',body:{pin:pin,ticket:r.ticketId,numero:String(r.numero),tecnico:r.tecnico||'',chiudi:!!chiudi}});
+    if(chiudi)showToastCenter('Ticket '+(r.ticketNum||'')+' chiuso','✔');}catch(e){}
   tkCarica(false);
 }
 // notifiche push (anche con l'app chiusa)
