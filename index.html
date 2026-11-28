@@ -385,14 +385,8 @@ textarea{resize:vertical;min-height:80px;line-height:1.5}
           onfocus="apriTecOverlay()"
           style="text-transform:uppercase;cursor:pointer;background:var(--surface)">
         <div class="ac-list" id="tec-ac" style="display:none"></div></div>
-      <div class="fg"><label>Tipo intervento</label>
-        <select id="f-tipo">
-          <option value="">Seleziona...</option>
-          <option>Manutenzione ordinaria</option>
-          <option>Manutenzione straordinaria</option>
-          <option>Installazione</option><option>Riparazione</option>
-          <option>Collaudo</option><option>Ispezione</option><option>Altro</option>
-        </select></div>
+      <div class="fg"><label>Email del cliente <span style="color:var(--text2);font-weight:400">(riceve il rapportino firmato)</span></label>
+        <input type="email" id="f-emailcli" inputmode="email" autocomplete="off" autocapitalize="none" placeholder="nome@azienda.it"></div>
       <div class="fg"><label>Stato avanzamento</label>
         <select id="f-stato">
           <option value="0">0%</option>
@@ -417,6 +411,8 @@ textarea{resize:vertical;min-height:80px;line-height:1.5}
           <option value="95">95%</option>
           <option value="100">100%</option>
         </select></div>
+      <div class="fg full"><label>Richiesta del cliente</label>
+        <textarea id="f-note" placeholder="Cosa ha chiesto il cliente / problema segnalato (dal ticket si compila da solo)"></textarea></div>
       <div class="fg full"><label>Descrizione intervento</label>
         <textarea id="f-desc" placeholder="Descrivi l'intervento eseguito..."></textarea></div>
     </div>
@@ -480,8 +476,7 @@ textarea{resize:vertical;min-height:80px;line-height:1.5}
   </div>
 
   <div class="card">
-    <div class="card-head">Note</div>
-    <div class="fg"><textarea id="f-note" placeholder="Note per il cliente, raccomandazioni, prossimi interventi..."></textarea></div>
+    <div class="card-head">Salva e invia</div>
     <div class="actions">
       <button class="btn" onclick="resetForm()">Azzera</button>
       <button class="btn" onclick="mostraAnteprima()">Firmare</button>
@@ -763,7 +758,7 @@ async function sbGestisci(url, opts) {
       commessa: String(x.commessa || ''), indirizzo: x.indirizzo || '', tecnico: x.tecnico || '', tipo: x.tipo || '', stato: x.stato || '0',
       descrizione: x.descrizione || '', note: x.note || '', totLav: Number(x.tot_lav) || 0, totStr: Number(x.tot_str) || 0, totSab: Number(x.tot_sab) || 0,
       totFest: Number(x.tot_fest) || 0, totViag: Number(x.tot_viag) || 0, materiali: x.materiali || [], operai: x.operai || [], firme: x.firme || {},
-      firmato: !!x.firmato, syncedAt: x.synced_at || '', createdAt: x.created_at || '', driveFileId: String(x.id) }, cf) };
+      firmato: !!x.firmato, emailCliente: x.email_cliente || '', syncedAt: x.synced_at || '', createdAt: x.created_at || '', driveFileId: String(x.id) }, cf) };
   }
   return { ok: false, error: 'azione sconosciuta' };
 }
@@ -1175,7 +1170,7 @@ function getForm(){
   if(editId){var existing=rapportini.find(function(x){return x.id===editId});if(existing)driveFileId=existing.driveFileId||'';}
   return{id:editId||Date.now(),numero:v('f-num'),data:v('f-data'),
     cliente:v('f-cliente'),commessa:v('f-commessa'),indirizzo:v('f-indirizzo'),
-    tecnico:(v('f-tecnico')||'').toUpperCase().trim(),tipo:v('f-tipo'),stato:v('f-stato'),
+    tecnico:(v('f-tecnico')||'').toUpperCase().trim(),tipo:'',emailCliente:(v('f-emailcli')||'').toLowerCase(),stato:v('f-stato'),
     descrizione:v('f-desc'),note:v('f-note'),
     materiali:materiali.slice(),operai:operai.slice(),totLav:totLav,totStr:totStr,totSab:totSab,totFest:totFest,totViag:totViag,
     azienda:cfg.azienda,piva:cfg.piva,tel:cfg.tel,email:cfg.email,
@@ -1184,8 +1179,8 @@ function getForm(){
 }
 function resetForm(){
   editId=null;
-  ['f-num','f-cliente','f-commessa','f-indirizzo','f-tecnico','f-desc','f-note'].forEach(function(id){var e=el(id);if(e)e.value=''});
-  el('f-tipo').value='';el('f-stato').value='0';el('f-data').value='';
+  ['f-num','f-cliente','f-commessa','f-indirizzo','f-tecnico','f-desc','f-note','f-emailcli'].forEach(function(id){var e=el(id);if(e)e.value=''});
+  el('f-stato').value='0';el('f-data').value='';
   materiali=[];operai=[];responsabileCorrente='';firmaCorrente={tecnico:null,cliente:null};tkCollegato=null;tkBanner();
   renderMat();renderOp();setToday();autoNum();window.scrollTo(0,0);
 }
@@ -1280,7 +1275,7 @@ function caricaRap(id){
   el('f-num').value=r.numero;el('f-data').value=r.data;
   el('f-cliente').value=r.cliente;el('f-commessa').value=r.commessa||'';
   el('f-indirizzo').value=r.indirizzo;el('f-tecnico').value=r.tecnico||'';
-  el('f-tipo').value=r.tipo;el('f-stato').value=r.stato;
+  el('f-emailcli').value=r.emailCliente||'';el('f-stato').value=r.stato;
   el('f-desc').value=r.descrizione;el('f-note').value=r.note;
   materiali=(r.materiali||[]).map(function(m){return Object.assign({},m)});
   operai=(r.operai||[]).map(function(o){return Object.assign({},o)});
@@ -1308,10 +1303,11 @@ function mostraAnteprima(){
     '<div class="pr-cell">N. Commessa<strong>'+esc(r.commessa||'—')+'</strong></div>'+
     '<div class="pr-cell">Indirizzo<strong>'+esc(r.indirizzo||'—')+'</strong></div>'+
     '<div class="pr-cell">Tecnico<strong>'+esc(r.tecnico||'—')+'</strong></div>'+
-    '<div class="pr-cell">Tipo<strong>'+esc(r.tipo||'—')+'</strong></div>'+
+    (r.tipo?'<div class="pr-cell">Tipo<strong>'+esc(r.tipo)+'</strong></div>':'<div class="pr-cell">Email cliente<strong>'+esc(r.emailCliente||'—')+'</strong></div>')+
     '<div class="pr-cell">Avanzamento<strong>'+(parseInt(r.stato)||0)+'%</strong></div>'+
     '</div>';
-  if(r.descrizione)h+='<div class="pr-note" style="margin-bottom:16px"><strong>Descrizione</strong><p>'+esc(r.descrizione)+'</p></div>';
+  if(r.note)h+='<div class="pr-note" style="margin-bottom:12px"><strong>Richiesta del cliente</strong><p>'+esc(r.note)+'</p></div>';
+  if(r.descrizione)h+='<div class="pr-note" style="margin-bottom:16px"><strong>Descrizione intervento</strong><p>'+esc(r.descrizione)+'</p></div>';
   if(r.materiali.length)h+='<div class="pr-section"><div class="pr-section-title">Materiali</div>'+
     '<table class="pr-table"><thead><tr><th>Materiale</th><th style="text-align:center">Qtà</th><th style="text-align:center">Unità</th></tr></thead>'+
     '<tbody>'+rM+'</tbody></table></div>';
@@ -1323,7 +1319,6 @@ function mostraAnteprima(){
     '<span>Sab: <span class="big">'+fmt(r.totSab)+'h</span></span>'+
     '<span>Fest: <span class="big">'+fmt(r.totFest)+'h</span></span>'+
     '<span>Viag: <span class="big">'+fmt(r.totViag)+'h</span></span></div></div>';
-  if(r.note)h+='<div class="pr-note"><strong>Note</strong><p>'+esc(r.note)+'</p></div>';
   var ftImg=firmaCorrente&&firmaCorrente.tecnico?'<img src="'+firmaCorrente.tecnico+'" style="display:block;margin-top:8px;max-width:200px;height:70px;object-fit:contain">':'';
   var fcImg=firmaCorrente&&firmaCorrente.cliente?'<img src="'+firmaCorrente.cliente+'" style="display:block;margin-top:8px;max-width:200px;height:70px;object-fit:contain">':'';
   h+='<div class="pr-firme">'+
@@ -1620,7 +1615,7 @@ function apriRaccoltaFirmeEsegui(){
   firmaRapportino=getForm();
   clearFirma('tecnico');clearFirma('cliente');
   firmaCorrente={tecnico:null,cliente:null};
-  el('firma-email').value='';
+  el('firma-email').value=(v('f-emailcli')||'').toLowerCase();
   el('firma-overlay').classList.add('open');
   document.body.style.overflow='hidden';
   setTimeout(function(){initPad('tecnico');initPad('cliente')},100);
@@ -1650,6 +1645,7 @@ async function firmaESalva(){
   r.firme={tecnico:ft,cliente:fc,dataFirma:new Date().toISOString()};
   r.firmato=true;
   if(ec)r.emailCliente=ec;
+  if(ec&&el('f-emailcli'))el('f-emailcli').value=ec;
   salvaMats();upsert(r);saveDB();updateCnt();editId=r.id;
   chiudiFirma();
   await eseguiInvio(r,true);
@@ -1756,12 +1752,12 @@ function esportaCsv(r){
   var lines=[
     csvR('RAPPORTINO N.'+(r.numero||''),'Data',r.data||''),
     csvR('Cliente',r.cliente||'','Commessa',r.commessa||''),
-    csvR('Tecnico',r.tecnico||'','Tipo',r.tipo||''),
+    csvR('Tecnico',r.tecnico||'','Email cliente',r.emailCliente||r.tipo||''),
     csvR(''),csvR('MATERIALI'),csvR('Materiale','Qtà','Unità')
   ].concat((r.materiali||[]).map(function(m){return csvR(m.desc,m.qty,m.unit)}))
   .concat([csvR(''),csvR('OPERAI E ORE'),csvR('Operaio','Ord.','Str.','Sab.','Fest.','Viag.')])
   .concat((r.operai||[]).map(function(o){return csvR(o.nome,fmt(o.oreLav||0),fmt(o.oreStr||0),fmt(o.oreSab||0),fmt(o.oreFest||0),fmt(o.oreViag||0))}))
-  .concat([csvR(''),csvR('Note',r.note||'')]);
+  .concat([csvR(''),csvR('Richiesta del cliente',r.note||'')]);
   var blob=new Blob(['\uFEFF'+lines.join('\n')],{type:'text/csv;charset=utf-8'});
   var a=document.createElement('a');a.href=URL.createObjectURL(blob);
   a.download=(r.numero||'rapportino')+'.csv';document.body.appendChild(a);a.click();document.body.removeChild(a);
@@ -1833,7 +1829,7 @@ function renderTicket(){
       '<div class="m"><b>'+esc(t.oggetto)+'</b></div>'+
       '<div class="m">Aperto '+aperto+(t.tecnico?' · Tecnico: <b>'+esc(t.tecnico)+'</b>':' · <b style="color:var(--red)">da assegnare</b>')+(dt?' · Intervento: <b>'+dt+'</b>':'')+(t.rapportino?' · Rapp. '+esc(t.rapportino):'')+'</div>'+
       (t.descrizione?'<div class="d">'+esc(t.descrizione)+'</div>':'')+
-      (t.richiedente?'<div class="m">Referente: '+esc(t.richiedente)+'</div>':'')+mappa+tel+
+      (t.richiedente?'<div class="m">Referente: '+esc(t.richiedente)+'</div>':'')+(t.email?'<div class="m">✉️ '+esc(t.email)+'</div>':'')+mappa+tel+
       (azioni?'<div class="actions" style="margin-top:12px">'+azioni+'</div>':'')+'</div>';
   }).join('');
 }
@@ -1854,7 +1850,8 @@ function tkRapportino(id){
   tkCollegato={id:t.id,numero:t.numero};
   el('f-cliente').value=t.cliente||'';
   el('f-indirizzo').value=t.indirizzo||'';
-  el('f-desc').value='Ticket '+t.numero+(t.oggetto?' – '+t.oggetto:'')+(t.descrizione?'\n'+t.descrizione:'');
+  el('f-note').value='Ticket '+t.numero+(t.oggetto?' – '+t.oggetto:'')+(t.descrizione?'\n'+t.descrizione:'')+(t.richiedente?'\nReferente: '+t.richiedente+(t.telefono?' ('+t.telefono+')':''):'');
+  el('f-emailcli').value=t.email||'';
   var tec=io||t.tecnico; if(tec)selTecOverlay(tec);
   if(io&&nomeUp(t.tecnico)!==nomeUp(io))tkPrendi(id);
   tkBanner(); showTab('nuovo'); window.scrollTo(0,0);
