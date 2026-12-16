@@ -509,6 +509,10 @@ textarea{resize:vertical;min-height:80px;line-height:1.5}
         <button class="btn tkf" data-f="chiusi" onclick="tkFiltro('chiusi')">Chiusi (7 gg)</button>
       </div>
     </div>
+    <div id="rb-wrap" style="display:none">
+      <div class="card-head" style="margin:14px 2px 8px">📝 Rapportini preparati dall'assistente</div>
+      <div id="rb-list"></div>
+    </div>
     <div id="tk-list"></div>
   </div>
 </div>
@@ -1769,7 +1773,7 @@ var tkCollegato=null, tkDati=[], tkFiltroAtt='aperti', K_TKPIN='rap_tk_pin', K_T
 var PUSH_URL=SB_URL+'/functions/v1/rap-push';
 function tkPin(){try{return localStorage.getItem(K_TKPIN)||''}catch(e){return ''}}
 function tkIo(){try{return localStorage.getItem(K_TKIO)||''}catch(e){return ''}}
-function tkSalvaIo(v){try{localStorage.setItem(K_TKIO,v)}catch(e){}renderTicket()}
+function tkSalvaIo(v){try{localStorage.setItem(K_TKIO,v)}catch(e){}renderTicket();renderBozze()}
 function tkVisti(){try{return JSON.parse(localStorage.getItem(K_TKVISTI)||'[]')}catch(e){return []}}
 async function tkSalvaPin(){
   var p=v('tk-pin'); if(!p){showAlert('Scrivi il PIN.','err');return}
@@ -1802,6 +1806,56 @@ async function tkCarica(mostra){
   b.textContent=nuovi.length?('+'+nuovi.length):daFare; b.style.display=(nuovi.length||daFare)?'inline-block':'none';
   b.style.background=nuovi.length?'':'var(--surface2)';b.style.color=nuovi.length?'':'var(--text2)';
   renderTicket();
+  rbCarica();
+}
+// ── RAPPORTINI PREPARATI DALL'ASSISTENTE (dettati su x-bees o al telefono) ──
+var rbDati=[];
+async function rbCarica(){
+  var pin=tkPin(); if(!pin)return;
+  try{rbDati=await sbRaw('/rest/v1/rpc/rap_bozze_lista',{method:'POST',body:{pin:pin}})||[];}catch(e){return}
+  renderBozze();
+}
+function renderBozze(){
+  var w=el('rb-wrap'); if(!w)return;
+  var io=nomeUp(tkIo());
+  var L=rbDati.slice().sort(function(a,b){return (nomeUp(b.tecnico)===io)-(nomeUp(a.tecnico)===io)||(!!a.preso_at)-(!!b.preso_at)});
+  w.style.display=L.length?'block':'none';
+  el('rb-list').innerHTML=L.map(function(b){
+    var d=b.dati||{}, quando=new Date(b.created_at).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+    var mio=io&&nomeUp(b.tecnico)===io;
+    return '<div class="card tkc" style="border-left-color:'+(b.preso_at?'var(--border2)':'var(--green)')+'">'+
+      '<h3>'+esc(d.cliente||'Cliente')+(b.preso_at?'<span class="tkchip">già aperto</span>':'<span class="tkchip" style="background:var(--green);color:#fff">da completare</span>')+'</h3>'+
+      '<div class="m">'+(d.data?new Date(d.data+'T00:00:00').toLocaleDateString('it-IT'):'')+' · Tecnico: <b>'+esc(b.tecnico)+'</b>'+(mio?'':' (non sei tu)')+' · preparato '+quando+(b.canale==='telefono'?' al telefono':' in chat')+(d.ticketNum?' · Ticket '+esc(d.ticketNum):'')+'</div>'+
+      '<div class="d">'+esc(d.descrizione||'')+'</div>'+
+      '<div class="actions" style="margin-top:10px"><button class="btn btn-primary" style="padding:9px 14px;font-size:14px" onclick="rbApri(\''+b.id+'\')">📝 Apri e completa</button>'+
+      '<button class="btn" style="padding:9px 14px;font-size:14px;color:var(--red)" onclick="rbElimina(\''+b.id+'\')">✕ Elimina</button></div></div>';
+  }).join('');
+}
+function rbApri(id){
+  var b=rbDati.find(function(x){return x.id===id}); if(!b)return;
+  var d=b.dati||{};
+  resetForm();
+  el('f-cliente').value=d.cliente||'';
+  el('f-indirizzo').value=d.indirizzo||'';
+  el('f-emailcli').value=d.emailCliente||'';
+  if(d.data)el('f-data').value=d.data;
+  el('f-stato').value=String(d.stato||'0');
+  el('f-desc').value=d.descrizione||'';
+  el('f-note').value=d.note||'';
+  if(d.ticketId){tkCollegato={id:d.ticketId,numero:d.ticketNum||''};tkBanner();}
+  materiali=(d.materiali||[]).map(function(m,i){return {id:Date.now()+i+Math.random(),desc:m.desc||'',qty:m.qty||'',unit:m.unit||''}});
+  operai=(d.operai||[]).map(function(o,i){return {id:Date.now()+100+i+Math.random(),nome:nomeUp(o.nome),oreLav:+o.oreLav||0,oreStr:+o.oreStr||0,oreSab:+o.oreSab||0,oreFest:+o.oreFest||0,oreViag:+o.oreViag||0}});
+  renderMat();
+  selTecOverlay(b.tecnico||'');
+  if(typeof aggTot==='function')aggTot();
+  sbRaw('/rest/v1/rpc/rap_bozza_presa',{method:'POST',body:{pin:tkPin(),bozza:id}}).then(rbCarica).catch(function(){});
+  showTab('nuovo'); window.scrollTo(0,0);
+  showAlert('Rapportino preparato dall\'assistente: controlla i dati, poi fai firmare e invia come sempre.','ok');
+}
+async function rbElimina(id){
+  if(!confirm('Eliminare questo rapportino preparato? (Se l\'hai già aperto, la bozza nel telefono resta.)'))return;
+  try{await sbRaw('/rest/v1/rpc/rap_bozza_elimina',{method:'POST',body:{pin:tkPin(),bozza:id}});}catch(e){showAlert('Non riesco a eliminarlo: '+e.message,'err');}
+  rbCarica();
 }
 function tkFiltro(f){tkFiltroAtt=f;document.querySelectorAll('.tkf').forEach(function(b){b.classList.toggle('on',b.dataset.f===f)});renderTicket()}
 function renderTicket(){
